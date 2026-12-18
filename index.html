@@ -137,6 +137,7 @@ const __storage={
 
 const IcoPlus    = ({s=16}) => React.createElement('svg',{width:s,height:s,viewBox:'0 0 24 24',fill:'none',stroke:'currentColor',strokeWidth:2,strokeLinecap:'round',strokeLinejoin:'round'},React.createElement('line',{x1:12,y1:5,x2:12,y2:19}),React.createElement('line',{x1:5,y1:12,x2:19,y2:12}));
 const IcoLeft    = ({s=16}) => React.createElement('svg',{width:s,height:s,viewBox:'0 0 24 24',fill:'none',stroke:'currentColor',strokeWidth:2,strokeLinecap:'round',strokeLinejoin:'round'},React.createElement('polyline',{points:'15 18 9 12 15 6'}));
+const IcoBell    = ({s=16}) => React.createElement('svg',{width:s,height:s,viewBox:'0 0 24 24',fill:'none',stroke:'currentColor',strokeWidth:2,strokeLinecap:'round',strokeLinejoin:'round'},React.createElement('path',{d:'M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9'}),React.createElement('path',{d:'M13.73 21a2 2 0 0 1-3.46 0'}));
 const IcoRight   = ({s=16}) => React.createElement('svg',{width:s,height:s,viewBox:'0 0 24 24',fill:'none',stroke:'currentColor',strokeWidth:2,strokeLinecap:'round',strokeLinejoin:'round'},React.createElement('polyline',{points:'9 18 15 12 9 6'}));
 const IcoPencil  = ({s=16}) => React.createElement('svg',{width:s,height:s,viewBox:'0 0 24 24',fill:'none',stroke:'currentColor',strokeWidth:2,strokeLinecap:'round',strokeLinejoin:'round'},React.createElement('path',{d:'M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7'}),React.createElement('path',{d:'M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z'}));
 const IcoTrash   = ({s=16}) => React.createElement('svg',{width:s,height:s,viewBox:'0 0 24 24',fill:'none',stroke:'currentColor',strokeWidth:2,strokeLinecap:'round',strokeLinejoin:'round'},React.createElement('polyline',{points:'3 6 5 6 21 6'}),React.createElement('path',{d:'M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6'}),React.createElement('path',{d:'M10 11v6'}),React.createElement('path',{d:'M14 11v6'}),React.createElement('path',{d:'M9 6V4h6v2'}));
@@ -286,7 +287,7 @@ function sessionTopWeight(sets) {
     return max;
 }
 function emptyState() {
-    return { days: [], history: [], measurements: [], diet: emptyDiet(), theme: "gold", mode: "dark", lastBackupAt: null, lastBackupSnoozeAt: null, userName: "", phraseMode: "default", customPhrases: [] };
+    return { days: [], history: [], measurements: [], diet: emptyDiet(), theme: "gold", mode: "dark", lastBackupAt: null, lastBackupSnoozeAt: null, userName: "", phraseMode: "default", customPhrases: [], coachEnabled: true, coachTopics: { training: true, diet: true }, coachSeen: [] };
 }
 // ── Modulo alimentazione ─────────────────────────────────────────────
 const WEEKDAYS = [
@@ -315,8 +316,19 @@ function emptyDiet() {
         profile: { heightCm: "", weightKg: "", bfPercent: "", activity: "moderato", goal: "mantenimento" },
         trainingDays: { mon: true, tue: false, wed: true, thu: false, fri: true, sat: false, sun: false },
         manualMacros,
+        rotation: emptyRotation(),
         supplements: emptySupplements(),
     };
+}
+function emptyRotation() {
+    return { startDate: "", steps: [{ p: "", c: "", f: "" }, { p: "", c: "", f: "" }, { p: "", c: "", f: "" }] };
+}
+function todayISODate() {
+    const d = new Date();
+    return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
+}
+function macroNum(v) {
+    return parseFloat(String(v).replace(",", ".")) || 0;
 }
 // ── Temi colore ──────────────────────────────────────────────────────
 const THEME_PRESETS = [
@@ -327,6 +339,7 @@ const THEME_PRESETS = [
     { id: "violet", label: "Neon Viola", accent: "#B36CE8", accentInk: "#1B0726", info: "#E8C13F", accentLight: "#9440D4", accentInkLight: "#FFFFFF", infoLight: "#B8890A" },
     { id: "orange", label: "Rust Orange", accent: "#F2984A", accentInk: "#2B1300", info: "#4A90CE", accentLight: "#D96A12", accentInkLight: "#FFFFFF", infoLight: "#2D74B5" },
     { id: "mono", label: "Mono B/N", accent: "#E0E0E0", accentInk: "#0D0D0D", info: "#4A90E2", accentLight: "#1A1A1A", accentInkLight: "#F5F5F5", infoLight: "#2F6FC0" },
+    { id: "pink", label: "Rosa Fluo", accent: "#FF2EC4", accentInk: "#2B0420", info: "#2FE0D0", accentLight: "#E6008F", accentInkLight: "#FFFFFF", infoLight: "#0A8F86" },
     { id: "sky", label: "Sky Azzurro", accent: "#6CC8F5", accentInk: "#04202F", info: "#F0A04B", accentLight: "#1E9BE0", accentInkLight: "#FFFFFF", infoLight: "#E2472C" },
 ];
 // Migrazione: i vecchi temi "dark" / "light" diventano modalità + colore (Mono / Sky)
@@ -375,6 +388,26 @@ function getWeekDietTargets(diet) {
             return { key: w.key, label: w.short, isTraining, kcal: t ? t.kcal : null, p: t ? t.p : null, c: t ? t.c : null, f: t ? t.f : null };
         });
     }
+    if (diet.mode === "rotation") {
+        const rot = diet.rotation || emptyRotation();
+        const steps = rot.steps || [];
+        const n = steps.length;
+        const now = new Date();
+        const mondayOffset = (now.getDay() + 6) % 7;
+        const startParts = String(rot.startDate || "").split("-").map(Number);
+        const startUTC = startParts.length === 3 && !startParts.some(isNaN) ? Date.UTC(startParts[0], startParts[1] - 1, startParts[2]) : null;
+        return WEEKDAYS.map((w, i) => {
+            const dateUTC = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate() - mondayOffset + i);
+            if (!n || startUTC === null)
+                return { key: w.key, label: w.short, isTraining: null, kcal: null, p: null, c: null, f: null };
+            const diffDays = Math.round((dateUTC - startUTC) / 86400000);
+            const idx = ((diffDays % n) + n) % n;
+            const m = steps[idx] || { p: "", c: "", f: "" };
+            const hasData = String(m.p).trim() !== "" || String(m.c).trim() !== "" || String(m.f).trim() !== "";
+            const p = macroNum(m.p), c = macroNum(m.c), f = macroNum(m.f);
+            return { key: w.key, label: w.short, isTraining: null, cycleTag: "Ciclo " + (idx + 1) + "/" + n, kcal: hasData ? Math.round(p * 4 + c * 4 + f * 9) : null, p: hasData ? p : null, c: hasData ? c : null, f: hasData ? f : null };
+        });
+    }
     return WEEKDAYS.map((w) => {
         const m = diet.manualMacros[w.key] || { p: "", c: "", f: "" };
         const hasData = String(m.p).trim() !== "" || String(m.c).trim() !== "" || String(m.f).trim() !== "";
@@ -383,6 +416,156 @@ function getWeekDietTargets(diet) {
         const f = parseFloat(String(m.f).replace(",", ".")) || 0;
         return { key: w.key, label: w.short, isTraining: null, kcal: hasData ? Math.round(p * 4 + c * 4 + f * 9) : null, p: hasData ? p : null, c: hasData ? c : null, f: hasData ? f : null };
     });
+}
+// ── Coach: consigli calcolati dai dati ────────────────────────────────
+function fmtNum(n) {
+    return String(Math.round(n * 100) / 100).replace(".", ",");
+}
+function weekKeyOf(d) {
+    const w = getIsoWeek(d);
+    return w.year + "-W" + String(w.week).padStart(2, "0");
+}
+function computeCoachInsights(state, diet, weekTargets, topics, todayKey) {
+    const DAY = 86400000;
+    const now = new Date();
+    const out = [];
+    const stats = { done: 0, planned: 0, streak: 0, gapDays: null, weight: null, weightSlope: null };
+    const history = [...(state.history || [])].sort((a, b) => new Date(a.date) - new Date(b.date));
+    const days = state.days || [];
+    const thisKey = weekKeyOf(now);
+    if (topics.training && history.length > 0) {
+        const scheduled = days.filter((d) => d.weekday).length;
+        const planned = Math.max(1, scheduled || days.length);
+        const perWeek = {};
+        history.forEach((h) => { const k = weekKeyOf(new Date(h.date)); perWeek[k] = (perWeek[k] || 0) + 1; });
+        const done = perWeek[thisKey] || 0;
+        let streak = 0;
+        for (let k = done >= planned ? 0 : 1; k < 104; k++) {
+            const wk = weekKeyOf(new Date(now.getTime() - k * 7 * DAY));
+            if ((perWeek[wk] || 0) >= planned) streak++; else break;
+        }
+        let activeWeeks = 0;
+        for (let k = perWeek[thisKey] ? 0 : 1; k < 104; k++) {
+            const wk = weekKeyOf(new Date(now.getTime() - k * 7 * DAY));
+            if (perWeek[wk]) activeWeeks++; else break;
+        }
+        stats.done = done; stats.planned = planned; stats.streak = streak;
+        const last = history[history.length - 1];
+        const gap = Math.floor((now - new Date(last.date)) / DAY);
+        stats.gapDays = gap;
+        if (gap >= 7) {
+            out.push({ id: "gap-" + last.id, type: "training", tone: "warn", title: "Stop prolungato", text: "Sono passati " + gap + " giorni dall'ultimo allenamento (" + last.dayName + "). Anche una sessione corta oggi spezza lo stop." });
+        }
+        // esercizi: record, progressi, stalli
+        const byEx = {};
+        history.forEach((h) => (h.exercises || []).forEach((ex) => {
+            const top = sessionTopWeight(ex.sets || []);
+            const key = String(ex.name || "").trim().toLowerCase();
+            if (top === null || !key) return;
+            (byEx[key] = byEx[key] || { key, name: ex.name, list: [] }).list.push({ t: new Date(h.date).getTime(), top, sid: h.id });
+        }));
+        const prs = [];
+        const prog = [];
+        const stalled = [];
+        Object.keys(byEx).forEach((k) => {
+            const e = byEx[k];
+            let best = null;
+            let lastPr = null;
+            e.list.forEach((x) => {
+                if (best !== null && x.top > best && now - x.t <= 14 * DAY)
+                    lastPr = { name: e.name, top: x.top, prev: best, sid: x.sid, t: x.t };
+                if (best === null || x.top > best) best = x.top;
+            });
+            if (lastPr) prs.push(lastPr);
+            const recent = e.list.filter((x) => now - x.t <= 42 * DAY);
+            if (recent.length >= 3) {
+                const f = recent[0], l = recent[recent.length - 1];
+                const span = (l.t - f.t) / DAY;
+                if (l.top > f.top)
+                    prog.push({ key: e.key, name: e.name, from: f.top, to: l.top, weeks: Math.max(1, Math.round(span / 7)) });
+                else if (l.top === f.top && span >= 21 && recent.every((x) => x.top <= f.top))
+                    stalled.push({ key: e.key, name: e.name, weeks: Math.round(span / 7) });
+            }
+        });
+        if (prs.length) {
+            prs.sort((a, b) => b.t - a.t);
+            const list = prs.slice(0, 3).map((x) => x.name + " " + fmtNum(x.top) + " kg (+" + fmtNum(x.top - x.prev) + ")").join(", ");
+            out.push({ id: "pr-" + prs[0].sid + "-" + prs.length, type: "training", tone: "good", title: "Nuovi record", text: "Record battuti negli ultimi 14 giorni: " + list + "." });
+        }
+        if (done >= planned) {
+            out.push({ id: "week-" + thisKey + "-" + done, type: "training", tone: "good", title: "Settimana completata", text: done + " allenamenti su " + planned + " programmati." + (streak >= 2 ? " Sono " + streak + " settimane di fila in regola." : "") });
+        } else {
+            out.push({ id: "week-" + thisKey + "-" + done, type: "training", tone: "info", title: "Costanza", text: "Questa settimana " + done + " allenamenti su " + planned + "." + (streak >= 2 ? " Stai tenendo il ritmo da " + streak + " settimane, non spezzarlo." : "") });
+        }
+        if (prog.length) {
+            prog.sort((a, b) => (b.to - b.from) - (a.to - a.from));
+            const b = prog[0];
+            out.push({ id: "prog-" + b.key + "-" + b.to, type: "training", tone: "good", title: "Progressione", text: b.name + ": da " + fmtNum(b.from) + " a " + fmtNum(b.to) + " kg in " + b.weeks + (b.weeks === 1 ? " settimana." : " settimane.") + (prog.length > 1 ? " Stai progredendo anche su altri " + (prog.length - 1) + " esercizi." : "") });
+        }
+        if (stalled.length) {
+            const names = stalled.slice(0, 3).map((x) => x.name).join(", ");
+            const wk = Math.max.apply(null, stalled.map((x) => x.weeks));
+            out.push({ id: "stall-" + thisKey + "-" + stalled.map((x) => x.key).join("|"), type: "training", tone: "warn", title: "Carichi fermi", text: "Stesso carico da circa " + wk + " settimane su: " + names + ". Prova a cambiare schema di serie e ripetizioni, oppure controlla recupero e sonno." });
+        }
+        if (activeWeeks >= 7) {
+            out.push({ id: "deload-" + thisKey, type: "training", tone: "warn", title: "Valuta uno scarico", text: "Ti alleni da " + activeWeeks + " settimane di fila senza pausa. Una settimana più leggera può aiutare il recupero e i progressi." });
+        }
+    }
+    if (topics.diet) {
+        const td = weekTargets.find((t) => t.key === todayKey);
+        if (td && td.kcal !== null) {
+            let label = "";
+            if (diet.mode === "rotation") {
+                const cs = ((diet.rotation && diet.rotation.steps) || []).map((x) => macroNum(x.c));
+                const mx = cs.length ? Math.max.apply(null, cs) : 0;
+                const mn = cs.length ? Math.min.apply(null, cs) : 0;
+                if (cs.length && mx !== mn)
+                    label = td.c === mx ? "Giorno a carbo alti" : td.c === mn ? "Giorno a carbo bassi" : "Giorno a carbo medi";
+                if (td.cycleTag) label = (label ? label + " " : "") + "(" + td.cycleTag + ")";
+            }
+            else if (td.isTraining !== null) {
+                label = td.isTraining ? "Giorno di allenamento" : "Giorno di riposo";
+            }
+            out.push({ id: "diet-" + todayISODate(), type: "diet", tone: "info", title: "Target di oggi", text: (label ? label + ": " : "") + td.kcal + " kcal · " + td.p + " g proteine · " + td.c + " g carboidrati · " + td.f + " g grassi." });
+        }
+        const ms = (state.measurements || []).map((m) => ({ id: m.id, t: new Date(m.date).getTime(), w: parseFloat(String(m.weight).replace(",", ".")) })).filter((m) => !isNaN(m.w) && m.w > 0).sort((a, b) => a.t - b.t);
+        if (ms.length) {
+            const lastM = ms[ms.length - 1];
+            stats.weight = lastM.w;
+            const recent = ms.filter((m) => now - m.t <= 35 * DAY);
+            if (recent.length >= 2) {
+                const f = recent[0], l = recent[recent.length - 1];
+                const spanDays = (l.t - f.t) / DAY;
+                if (spanDays >= 10) {
+                    const slope = (l.w - f.w) / (spanDays / 7);
+                    stats.weightSlope = slope;
+                    const goal = diet.mode === "auto" && diet.profile ? diet.profile.goal : null;
+                    let msg = "Peso: da " + fmtNum(f.w) + " a " + fmtNum(l.w) + " kg in " + Math.round(spanDays) + " giorni (" + (slope >= 0 ? "+" : "-") + fmtNum(Math.abs(slope)) + " kg a settimana).";
+                    let tone = "info";
+                    if (goal === "aumento") {
+                        if (slope < 0.1) { msg += " Per l'aumento massa è poco: valuta qualche kcal in più."; tone = "warn"; }
+                        else if (slope > 0.5) { msg += " Stai salendo veloce: rischi più grasso che muscolo, valuta di ridurre un po' le kcal."; tone = "warn"; }
+                        else { msg += " In linea con l'aumento massa."; tone = "good"; }
+                    }
+                    else if (goal === "dimagrimento") {
+                        if (slope > -0.2) { msg += " Scendi poco o niente: controlla kcal reali e porzioni."; tone = "warn"; }
+                        else if (slope < -0.8) { msg += " Perdi molto in fretta: attenzione a forza e massa magra."; tone = "warn"; }
+                        else { msg += " Ritmo di calo buono."; tone = "good"; }
+                    }
+                    else if (goal === "mantenimento") {
+                        if (Math.abs(slope) > 0.3) { msg += " Ti stai spostando dal mantenimento: rivedi le kcal."; tone = "warn"; }
+                        else { msg += " Peso stabile, come da mantenimento."; tone = "good"; }
+                    }
+                    out.push({ id: "wt-" + lastM.id + "-" + (goal || "x"), type: "diet", tone, title: "Andamento peso", text: msg });
+                }
+            }
+            const gap = Math.floor((now - lastM.t) / DAY);
+            if (gap >= 14) {
+                out.push({ id: "stale-" + lastM.id, type: "diet", tone: "warn", title: "Aggiorna il peso", text: "Non registri il peso da " + gap + " giorni. Aggiornarlo ti permette di leggere meglio l'andamento." });
+            }
+        }
+    }
+    return { insights: out, stats };
 }
 // ── Creazione automatica scheda ────────────────────────────────────────
 const MUSCLE_GROUPS = {
@@ -1899,6 +2082,145 @@ const CSS = `
   cursor: pointer;
 }
 .ironlog .week-toggle:active { background: var(--surface-2); }
+.ironlog .coach-pill {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  padding: 10px 14px;
+  margin-bottom: 14px;
+  cursor: pointer;
+}
+.ironlog .coach-pill:active { background: var(--surface-2); }
+.ironlog .coach-pill-ico {
+  position: relative;
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--accent) 16%, var(--surface-2));
+  color: var(--accent);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+.ironlog .coach-badge {
+  position: absolute;
+  top: -6px;
+  right: -6px;
+  min-width: 19px;
+  height: 19px;
+  padding: 0 5px;
+  border-radius: 100px;
+  background: #E5284B;
+  color: #FFFFFF;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 2px solid var(--surface);
+  box-sizing: content-box;
+}
+.ironlog .coach-pill-sub {
+  font-size: 12px;
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  margin-top: 2px;
+}
+.ironlog .coach-stats {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 10px;
+}
+.ironlog .coach-stat {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  padding: 12px 14px;
+}
+.ironlog .coach-stat-v {
+  font-family: var(--font-display);
+  font-size: 24px;
+  color: var(--accent);
+}
+.ironlog .coach-stat-l {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+  margin-top: 2px;
+}
+.ironlog .coach-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--info);
+  border-radius: 14px;
+  padding: 12px 14px;
+}
+.ironlog .coach-card.good { border-left-color: var(--success); }
+.ironlog .coach-card.warn { border-left-color: #E8A23F; }
+.ironlog .coach-card.new { border-color: var(--accent); border-left-color: var(--accent); }
+.ironlog .coach-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 4px;
+}
+.ironlog .coach-new-tag {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  background: var(--accent);
+  color: var(--accent-ink);
+  border-radius: 100px;
+  padding: 2px 8px;
+}
+.ironlog .home-tiles {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px;
+  margin-top: 18px;
+}
+.ironlog .home-tile {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  padding: 16px 6px 12px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+  color: var(--text);
+  font-family: inherit;
+}
+.ironlog .home-tile:active { background: var(--surface-2); }
+.ironlog .home-tile-ico {
+  width: 46px;
+  height: 46px;
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--accent) 16%, var(--surface-2));
+  color: var(--accent);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.ironlog .home-tile-label {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
 .ironlog .home-section-label {
   font-family: var(--font-mono);
   font-size: 11px;
@@ -2042,6 +2364,8 @@ function App() {
     const [dietProfileDraft, setDietProfileDraft] = useState(null);
     const [dietTrainingDraft, setDietTrainingDraft] = useState(null);
     const [dietManualDraft, setDietManualDraft] = useState(null);
+    const [dietRotationDraft, setDietRotationDraft] = useState(null);
+    const [coachNewIds, setCoachNewIds] = useState([]);
     const [dietChartField, setDietChartField] = useState("weight");
     const [supplementsDayKey, setSupplementsDayKey] = useState(null);
     const [addingSupplement, setAddingSupplement] = useState(false);
@@ -2095,7 +2419,7 @@ function App() {
                 ]);
                 if (dataRes && dataRes.value) {
                     const parsed = JSON.parse(dataRes.value);
-                    setAppState({ days: parsed.days || [], history: parsed.history || [], measurements: parsed.measurements || [], diet: parsed.diet ? Object.assign({ supplements: emptySupplements() }, parsed.diet) : emptyDiet(), theme: migrateTheme(parsed).theme, mode: migrateTheme(parsed).mode, lastBackupAt: parsed.lastBackupAt || null, lastBackupSnoozeAt: parsed.lastBackupSnoozeAt || null, userName: parsed.userName || "", phraseMode: parsed.phraseMode || "default", customPhrases: Array.isArray(parsed.customPhrases) ? parsed.customPhrases : [] });
+                    setAppState({ days: parsed.days || [], history: parsed.history || [], measurements: parsed.measurements || [], diet: parsed.diet ? Object.assign({ supplements: emptySupplements() }, parsed.diet) : emptyDiet(), theme: migrateTheme(parsed).theme, mode: migrateTheme(parsed).mode, lastBackupAt: parsed.lastBackupAt || null, lastBackupSnoozeAt: parsed.lastBackupSnoozeAt || null, userName: parsed.userName || "", phraseMode: parsed.phraseMode || "default", customPhrases: Array.isArray(parsed.customPhrases) ? parsed.customPhrases : [], coachEnabled: parsed.coachEnabled !== false, coachTopics: parsed.coachTopics && typeof parsed.coachTopics === "object" ? parsed.coachTopics : { training: true, diet: true }, coachSeen: Array.isArray(parsed.coachSeen) ? parsed.coachSeen : [] });
                 }
                 if (navRes && navRes.value) {
                     const nav = JSON.parse(navRes.value);
@@ -2233,6 +2557,10 @@ function App() {
     useEffect(() => {
         if (!loaded || !splashGone)
             return;
+        if (appState.phraseMode === "off") {
+            setWelcomePhase("hidden");
+            return;
+        }
         const customPool = appState.phraseMode === "custom" && Array.isArray(appState.customPhrases) ? appState.customPhrases.map((p) => p.text) : null;
         setWelcomeText(getWelcomePhrase(appState.userName || "", customPool));
         setWelcomePhase("shown");
@@ -2309,6 +2637,12 @@ function App() {
     const history = appState.history;
     const measurements = appState.measurements || [];
     const diet = Object.assign({ supplements: emptySupplements() }, appState.diet || emptyDiet());
+    const coachEnabled = appState.coachEnabled !== false;
+    const coachTopics = Object.assign({ training: true, diet: true }, appState.coachTopics || {});
+    const coachSeen = appState.coachSeen || [];
+    const coachData = coachEnabled ? computeCoachInsights(appState, diet, getWeekDietTargets(diet), coachTopics, getTodayWeekdayKey()) : { insights: [], stats: {} };
+    const coachInsights = coachData.insights;
+    const coachUnseen = coachInsights.filter((i) => coachSeen.indexOf(i.id) === -1);
     const userName = appState.userName || "";
     function updateUserName(name) {
         persist(Object.assign(Object.assign({}, appState), { userName: name }));
@@ -2801,6 +3135,10 @@ function App() {
         setDietProfileDraft(Object.assign({}, diet.profile));
         setDietTrainingDraft(Object.assign({}, diet.trainingDays));
         setDietManualDraft(JSON.parse(JSON.stringify(diet.manualMacros)));
+        const rot = JSON.parse(JSON.stringify(diet.rotation || emptyRotation()));
+        if (!rot.startDate) rot.startDate = todayISODate();
+        if (!rot.steps || rot.steps.length === 0) rot.steps = emptyRotation().steps;
+        setDietRotationDraft(rot);
         setScreen("dietSettings");
         persistNav({ screen: "dietSettings", tab });
     }
@@ -2810,12 +3148,26 @@ function App() {
     function updateManualDraft(key, field, value) {
         setDietManualDraft(Object.assign(Object.assign({}, dietManualDraft), { [key]: Object.assign(Object.assign({}, dietManualDraft[key]), { [field]: value }) }));
     }
+    function updateRotationStep(i, field, value) {
+        const steps = dietRotationDraft.steps.map((st, k) => k === i ? Object.assign({}, st, { [field]: value }) : st);
+        setDietRotationDraft(Object.assign({}, dietRotationDraft, { steps }));
+    }
+    function addRotationStep() {
+        if (dietRotationDraft.steps.length >= 14) return;
+        const last = dietRotationDraft.steps[dietRotationDraft.steps.length - 1] || { p: "", c: "", f: "" };
+        setDietRotationDraft(Object.assign({}, dietRotationDraft, { steps: [...dietRotationDraft.steps, Object.assign({}, last)] }));
+    }
+    function removeRotationStep(i) {
+        if (dietRotationDraft.steps.length <= 2) return;
+        setDietRotationDraft(Object.assign({}, dietRotationDraft, { steps: dietRotationDraft.steps.filter((_, k) => k !== i) }));
+    }
     function saveDietSettings() {
         const nextDiet = {
             mode: dietSettingsMode,
             profile: dietProfileDraft,
             trainingDays: dietTrainingDraft,
             manualMacros: dietManualDraft,
+            rotation: dietRotationDraft,
             supplements: diet.supplements,
         };
         let nextMeasurements = measurements;
@@ -2889,6 +3241,21 @@ function App() {
         setPhraseDraft("");
         setScreen("personalizzazione");
         persistNav({ screen: "personalizzazione", tab });
+    }
+    function openCoach() {
+        setCoachNewIds(coachUnseen.map((i) => i.id));
+        setScreen("coach");
+        persistNav({ screen: "coach", tab });
+        if (coachUnseen.length > 0) {
+            const merged = [...coachSeen, ...coachUnseen.map((i) => i.id)].slice(-100);
+            persist(Object.assign(Object.assign({}, appState), { coachSeen: merged }));
+        }
+    }
+    function setCoachEnabled(on) {
+        persist(Object.assign(Object.assign({}, appState), { coachEnabled: on }));
+    }
+    function toggleCoachTopic(key) {
+        persist(Object.assign(Object.assign({}, appState), { coachTopics: Object.assign(Object.assign({}, coachTopics), { [key]: !coachTopics[key] }) }));
     }
     function setPhraseMode(mode) {
         persist(Object.assign(Object.assign({}, appState), { phraseMode: mode }));
@@ -3345,6 +3712,47 @@ function App() {
                 React.createElement(IcoPlus, { size: 16 }),
                 " Aggiungi giorno"))) : (React.createElement("div", { className: "limit-note" }, "Hai raggiunto il massimo di 7 giorni.")))));
     }
+    function renderCoachPill() {
+        const first = coachUnseen[0] || null;
+        const preview = first ? first.title + ": " + first.text : coachInsights.length > 0 ? "Nessuna novità · tocca per rivedere i consigli" : "Ancora pochi dati per darti consigli";
+        return (React.createElement("div", { className: "coach-pill", onClick: openCoach },
+            React.createElement("span", { className: "coach-pill-ico" },
+                React.createElement(IcoBell, { s: 20 }),
+                coachUnseen.length > 0 && React.createElement("span", { className: "coach-badge" }, coachUnseen.length > 9 ? "9+" : coachUnseen.length)),
+            React.createElement("div", { className: "row-main" },
+                React.createElement("div", { className: "row-title" }, "Coach"),
+                React.createElement("div", { className: "coach-pill-sub" }, preview)),
+            React.createElement(IcoRight, { size: 16 })));
+    }
+    function renderCoach() {
+        const st = coachData.stats || {};
+        const tiles = [];
+        if (coachEnabled && coachTopics.training && st.planned) {
+            tiles.push({ v: st.done + "/" + st.planned, l: "Questa settimana" });
+            tiles.push({ v: String(st.streak), l: "Settimane di fila" });
+            if (st.gapDays !== null && st.gapDays !== undefined)
+                tiles.push({ v: st.gapDays === 0 ? "Oggi" : st.gapDays + " gg", l: "Ultimo allenamento" });
+        }
+        if (coachEnabled && coachTopics.diet && st.weight) {
+            tiles.push({ v: fmtNum(st.weight) + " kg", l: "Ultimo peso" });
+            if (st.weightSlope !== null && st.weightSlope !== undefined)
+                tiles.push({ v: (st.weightSlope >= 0 ? "+" : "-") + fmtNum(Math.abs(st.weightSlope)), l: "kg a settimana" });
+        }
+        return (React.createElement(React.Fragment, null,
+            React.createElement(Header, { title: "Coach", onBack: () => goHome() }),
+            React.createElement("div", { className: "content" },
+                !coachEnabled && React.createElement("div", { className: "empty-state" }, "Il Coach è disattivato. Puoi riattivarlo da Impostazioni."),
+                coachEnabled && tiles.length > 0 && React.createElement("div", { className: "coach-stats" }, tiles.map((t, i) => React.createElement("div", { className: "coach-stat", key: i },
+                    React.createElement("div", { className: "coach-stat-v" }, t.v),
+                    React.createElement("div", { className: "coach-stat-l" }, t.l)))),
+                coachEnabled && React.createElement("div", { className: "section-label", style: { marginTop: tiles.length > 0 ? 20 : 0 } }, "Consigli"),
+                coachEnabled && coachInsights.length === 0 && React.createElement("div", { className: "empty-state" }, "Ancora nessun consiglio: servono qualche allenamento registrato, il peso o una dieta impostata."),
+                coachEnabled && coachInsights.length > 0 && React.createElement("div", { className: "list" }, coachInsights.map((i) => React.createElement("div", { className: "coach-card " + i.tone + (coachNewIds.indexOf(i.id) !== -1 ? " new" : ""), key: i.id },
+                    React.createElement("div", { className: "coach-card-head" },
+                        React.createElement("span", { className: "row-title" }, i.title),
+                        coachNewIds.indexOf(i.id) !== -1 && React.createElement("span", { className: "coach-new-tag" }, "Nuovo")),
+                    React.createElement("div", { className: "row-sub" }, i.text)))))));
+    }
     function renderHome() {
         const schedule = getTodayScheduleInfo();
         const todayLabel = weekdayShortLabel(getTodayWeekdayKey());
@@ -3366,26 +3774,7 @@ function App() {
                     React.createElement("button", { className: "icon-btn", "aria-label": "Guida", onClick: openHelp },
                         React.createElement(IcoHelp, { size: 18 })))),
             React.createElement("div", { className: "content" },
-                React.createElement("div", { className: "list", style: { marginBottom: 20 } },
-                    React.createElement("div", { className: "row-card clickable", onClick: goTraining },
-                        React.createElement("div", { className: "plate-badge filled" }, React.createElement(IcoFlame, { size: 16 })),
-                        React.createElement("div", { className: "row-main" },
-                            React.createElement("div", { className: "row-title" }, "Allenamenti"),
-                            React.createElement("div", { className: "row-sub" }, "Scheda, storico e record")),
-                        React.createElement(IcoRight, { size: 16 })),
-                    React.createElement("div", { className: "row-card clickable", onClick: openDiet },
-                        React.createElement("div", { className: "plate-badge filled" }, React.createElement(IcoApple, { size: 16 })),
-                        React.createElement("div", { className: "row-main" },
-                            React.createElement("div", { className: "row-title" }, "Alimentazione"),
-                            React.createElement("div", { className: "row-sub" }, "Target calorico e integrazione")),
-                        React.createElement(IcoRight, { size: 16 })),
-                    React.createElement("div", { className: "row-card clickable", onClick: goManage },
-                        React.createElement("div", { className: "plate-badge filled" }, React.createElement(IcoDownload, { size: 16 })),
-                        React.createElement("div", { className: "row-main" },
-                            React.createElement("div", { className: "row-title" }, "Gestione dati"),
-                            React.createElement("div", { className: "row-sub" }, "Backup, importazione e scheda")),
-                        React.createElement(IcoRight, { size: 16 }))),
-                React.createElement("div", { className: "home-section-label" }, "Panoramica di oggi"),
+                coachEnabled && renderCoachPill(),
                 schedule.kind === "completed" && (React.createElement("div", { className: "hero-card completed-card", onClick: goTraining }, 
                     React.createElement("div", { className: "hero-eyebrow" },
                         React.createElement(IcoFlame, { size: 14 }),
@@ -3426,7 +3815,17 @@ function App() {
                     React.createElement("div", { className: "kcal-macros" },
                         todayDiet.p, "g P", React.createElement("br", null),
                         todayDiet.c, "g C", React.createElement("br", null),
-                        todayDiet.f, "g G"))) : (React.createElement("div", { className: "kcal-empty", style: { marginTop: 12 }, onClick: openDiet }, "Imposta la dieta per vedere le kcal target di oggi \u2192")))));
+                        todayDiet.f, "g G"))) : (React.createElement("div", { className: "kcal-empty", style: { marginTop: 12 }, onClick: openDiet }, "Imposta la dieta per vedere le kcal target di oggi \u2192")),
+                React.createElement("div", { className: "home-tiles" },
+                    React.createElement("button", { className: "home-tile", onClick: goTraining },
+                        React.createElement("span", { className: "home-tile-ico" }, React.createElement(IcoFlame, { s: 24 })),
+                        React.createElement("span", { className: "home-tile-label" }, "Allenamenti")),
+                    React.createElement("button", { className: "home-tile", onClick: openDiet },
+                        React.createElement("span", { className: "home-tile-ico" }, React.createElement(IcoApple, { s: 24 })),
+                        React.createElement("span", { className: "home-tile-label" }, "Dieta")),
+                    React.createElement("button", { className: "home-tile", onClick: goManage },
+                        React.createElement("span", { className: "home-tile-ico" }, React.createElement(IcoDownload, { s: 24 })),
+                        React.createElement("span", { className: "home-tile-label" }, "Dati"))))));
     }
     function renderDay() {
         if (!currentDay)
@@ -3986,6 +4385,7 @@ function App() {
                             React.createElement("div", { className: "row-title" }, d.label, isToday && React.createElement("span", { className: "today-tag" }, "Oggi")),
                             React.createElement("div", { className: "row-sub" }, d.kcal !== null ? `${d.p}g P \u00B7 ${d.c}g C \u00B7 ${d.f}g G` : "Non impostato")),
                         d.isTraining !== null && d.kcal !== null && (React.createElement("span", { className: "diet-day-tag" + (d.isTraining ? " training" : "") }, d.isTraining ? "Allenamento" : "Riposo")),
+                        d.cycleTag && d.kcal !== null && (React.createElement("span", { className: "diet-day-tag" }, d.cycleTag)),
                         React.createElement("div", { className: "diet-kcal" + (isToday ? " today" : "") }, d.kcal !== null ? d.kcal : "\u2014")));
                 }))),
                 React.createElement("div", { className: "section-label", style: { marginTop: 20 } }, "Andamento peso / BF"),
@@ -4036,8 +4436,32 @@ function App() {
                     React.createElement("input", { className: "input-text", inputMode: "decimal", placeholder: "Grassi g", value: m.f, onChange: (e) => updateManualDraft(w.key, "f", e.target.value) })));
         })));
     }
+    function renderDietRotationForm() {
+        const rot = dietRotationDraft;
+        const n = rot.steps.length;
+        return (React.createElement(React.Fragment, null,
+            React.createElement("div", { className: "hint", style: { marginBottom: 14 } }, "Imposta i giorni del ciclo: si ripetono in continuazione, a prescindere dal giorno della settimana. Es. 2 giorni a carbo alti + 1 a carbo bassi = 3 giorni."),
+            React.createElement("div", { className: "section-label" }, "Il ciclo parte il"),
+            React.createElement("input", { className: "input-text", type: "date", value: rot.startDate, onChange: (e) => setDietRotationDraft(Object.assign({}, rot, { startDate: e.target.value })) }),
+            React.createElement("div", { className: "section-label", style: { marginTop: 18 } }, "Giorni del ciclo (" + n + ")"),
+            React.createElement("div", { className: "list" }, rot.steps.map((m, i) => {
+                const kcal = Math.round(macroNum(m.p) * 4 + macroNum(m.c) * 4 + macroNum(m.f) * 9);
+                return React.createElement("div", { className: "diet-manual-row", key: i },
+                    React.createElement("div", { className: "diet-manual-head" },
+                        React.createElement("span", { className: "row-title" }, "Giorno " + (i + 1)),
+                        React.createElement("span", { style: { display: "flex", alignItems: "center", gap: 8 } },
+                            React.createElement("span", { className: "diet-kcal" }, kcal > 0 ? kcal + " kcal" : "\u2014"),
+                            n > 2 && React.createElement("button", { className: "icon-btn danger", "aria-label": "Rimuovi giorno", onClick: () => removeRotationStep(i) }, React.createElement(IcoTrash, { size: 15 })))),
+                    React.createElement("div", { className: "measure-grid-3" },
+                        React.createElement("input", { className: "input-text", inputMode: "decimal", placeholder: "Prot. g", value: m.p, onChange: (e) => updateRotationStep(i, "p", e.target.value) }),
+                        React.createElement("input", { className: "input-text", inputMode: "decimal", placeholder: "Carb. g", value: m.c, onChange: (e) => updateRotationStep(i, "c", e.target.value) }),
+                        React.createElement("input", { className: "input-text", inputMode: "decimal", placeholder: "Grassi g", value: m.f, onChange: (e) => updateRotationStep(i, "f", e.target.value) })));
+            })),
+            n < 14 && React.createElement("button", { className: "add-trigger", style: { marginTop: 10 }, onClick: addRotationStep },
+                React.createElement(IcoPlus, { size: 16 }), " Aggiungi giorno al ciclo")));
+    }
     function renderDietSettings() {
-        if (!dietProfileDraft || !dietTrainingDraft || !dietManualDraft)
+        if (!dietProfileDraft || !dietTrainingDraft || !dietManualDraft || !dietRotationDraft)
             return null;
         const auto = dietSettingsMode === "auto" ? computeAutoDietTargets(dietProfileDraft) : null;
         return (React.createElement(React.Fragment, null,
@@ -4045,8 +4469,9 @@ function App() {
             React.createElement("div", { className: "content" },
                 React.createElement("div", { className: "tab-row" },
                     React.createElement("button", { className: "tab-btn" + (dietSettingsMode === "auto" ? " active" : ""), onClick: () => setDietSettingsMode("auto") }, "Automatico"),
-                    React.createElement("button", { className: "tab-btn" + (dietSettingsMode === "manual" ? " active" : ""), onClick: () => setDietSettingsMode("manual") }, "Manuale")),
-                React.createElement("div", { style: { marginTop: 18 } }, dietSettingsMode === "auto" ? renderDietAutoForm(auto) : renderDietManualForm()),
+                    React.createElement("button", { className: "tab-btn" + (dietSettingsMode === "manual" ? " active" : ""), onClick: () => setDietSettingsMode("manual") }, "Manuale"),
+                    React.createElement("button", { className: "tab-btn" + (dietSettingsMode === "rotation" ? " active" : ""), onClick: () => setDietSettingsMode("rotation") }, "Rotazione")),
+                React.createElement("div", { style: { marginTop: 18 } }, dietSettingsMode === "auto" ? renderDietAutoForm(auto) : dietSettingsMode === "rotation" ? renderDietRotationForm() : renderDietManualForm()),
                 React.createElement("button", { className: "btn primary full", style: { marginTop: 20 }, onClick: saveDietSettings }, "Salva"))));
     }
     function renderSupplements() {
@@ -4141,9 +4566,10 @@ function App() {
             { title: "Allenamenti passati", text: "L'elenco di tutte le sessioni che hai completato, con data e durata. Aprendone una puoi rivedere i pesi e le ripetizioni fatte per ogni esercizio." },
             { title: "Record", text: "Il massimale (peso × ripetizioni) raggiunto per ogni esercizio, aggiornato automaticamente ogni volta che lo superi durante un allenamento." },
             { title: "Crea scheda automatica", text: "Genera in automatico una scheda di allenamento (split) in base al numero di giorni a settimana che vuoi allenare: puoi sostituire la scheda attuale o aggiungerla a quella esistente." },
-            { title: "Alimentazione", text: "Imposta il tuo target calorico e i macronutrienti (in automatico dai tuoi dati o manualmente giorno per giorno), vedi l'andamento di peso e BF% nel tempo, e da qui raggiungi anche la pagina Integrazione per gli integratori da assumere nei giorni di allenamento." },
+            { title: "Alimentazione", text: "Imposta il tuo target calorico e i macronutrienti (in automatico dai tuoi dati, manualmente giorno per giorno o a rotazione con un ciclo di giorni che si ripete), vedi l'andamento di peso e BF% nel tempo, e da qui raggiungi anche la pagina Integrazione per gli integratori da assumere nei giorni di allenamento." },
             { title: "Gestione dati", text: "Da qui installi IronLog sulla schermata Home del telefono, scarichi o importi un backup dei tuoi dati (consigliato farlo ogni tanto, i dati sono salvati solo su questo dispositivo) e gestisci giorni ed esercizi della tua scheda: aggiungi, rinomina, elimina, riordina e assegna un giorno della settimana." },
-            { title: "Impostazioni", text: "Personalizza il colore d'accento dell'app e le frasi di benvenuto mostrate quando apri l'app." },
+            { title: "Coach", text: "Se attivo, in home compare una card con la campanella: il numero indica i consigli nuovi. Toccala per aprire la pagina con le tue metriche (costanza, record, progressione, peso) e i consigli calcolati dai tuoi dati. Da Impostazioni puoi attivarlo, disattivarlo o sceglierne gli argomenti." },
+            { title: "Impostazioni", text: "Personalizza il colore d'accento dell'app e le frasi di benvenuto mostrate quando apri l'app (o disattivale)." },
             { title: "Dati personali", text: "Inserisci il tuo nome e registra le tue misurazioni (peso, BF%, circonferenze) per tenere traccia dei tuoi progressi nel tempo, con un grafico dell'andamento." },
         ];
         return (React.createElement(React.Fragment, null,
@@ -4172,7 +4598,9 @@ function App() {
                 React.createElement("div", { className: "section-label", style: { marginTop: 24 } }, "Frase di benvenuto"),
                 React.createElement("div", { className: "tab-row" },
                     React.createElement("button", { className: "tab-btn" + (phraseMode === "default" ? " active" : ""), onClick: () => setPhraseMode("default") }, "Predefinite"),
-                    React.createElement("button", { className: "tab-btn" + (phraseMode === "custom" ? " active" : ""), onClick: () => setPhraseMode("custom") }, "Personalizzate")),
+                    React.createElement("button", { className: "tab-btn" + (phraseMode === "custom" ? " active" : ""), onClick: () => setPhraseMode("custom") }, "Personalizzate"),
+                    React.createElement("button", { className: "tab-btn" + (phraseMode === "off" ? " active" : ""), onClick: () => setPhraseMode("off") }, "Disattivate")),
+                phraseMode === "off" && React.createElement("div", { className: "hint", style: { marginTop: 12 } }, "Nessuna frase all'apertura dell'app."),
                 phraseMode === "custom" && React.createElement("div", { style: { marginTop: 14 } },
                     customPhrases.length === 0 && !addingPhrase ? React.createElement("div", { className: "empty-state" }, "Nessuna frase personalizzata: aggiungine una qui sotto. Verrà scelta a caso ad ogni apertura dell'app.") : null,
                     customPhrases.length > 0 && React.createElement("div", { className: "list" }, customPhrases.map((p) => React.createElement("div", { className: "row-card", key: p.id },
@@ -4185,7 +4613,16 @@ function App() {
                             React.createElement("button", { className: "btn ghost", onClick: () => { setAddingPhrase(false); setPhraseDraft(""); } }, "Annulla"),
                             React.createElement("button", { className: "btn primary", disabled: !phraseDraft.trim(), onClick: () => addCustomPhrase(phraseDraft) }, "Salva")))
                         : React.createElement("button", { className: "add-trigger", style: { marginTop: customPhrases.length > 0 ? 10 : 0 }, onClick: () => setAddingPhrase(true) },
-                            React.createElement(IcoPlus, { size: 16 }), " Aggiungi frase")))));
+                            React.createElement(IcoPlus, { size: 16 }), " Aggiungi frase")),
+                React.createElement("div", { className: "section-label", style: { marginTop: 24 } }, "Coach"),
+                React.createElement("div", { className: "tab-row" },
+                    React.createElement("button", { className: "tab-btn" + (coachEnabled ? " active" : ""), onClick: () => setCoachEnabled(true) }, "Attivo"),
+                    React.createElement("button", { className: "tab-btn" + (!coachEnabled ? " active" : ""), onClick: () => setCoachEnabled(false) }, "Disattivato")),
+                coachEnabled && React.createElement("div", { style: { marginTop: 12 } },
+                    React.createElement("div", { className: "hint", style: { marginBottom: 8 } }, "Su cosa vuoi i consigli:"),
+                    React.createElement("div", { className: "tab-row" },
+                        React.createElement("button", { className: "tab-btn" + (coachTopics.training ? " active" : ""), onClick: () => toggleCoachTopic("training") }, "Allenamento"),
+                        React.createElement("button", { className: "tab-btn" + (coachTopics.diet ? " active" : ""), onClick: () => toggleCoachTopic("diet") }, "Dieta"))))));
     }
     let body;
     if (screen === "home")
@@ -4226,6 +4663,8 @@ function App() {
         body = renderAutoSplit();
     else if (screen === "personalizzazione")
         body = renderPersonalizzazione();
+    else if (screen === "coach")
+        body = renderCoach();
     const animKey = [screen, tab, dayId, exerciseId, historyId, historyExIdx, sessionIdx, statsTab, dietSettingsMode, splitDayCount, confirmApplySplit, supplementsDayKey].join("|");
     // La direzione va "congelata" al momento in cui cambia l'animKey, non riletta
     // ad ogni render: se dopo la navigazione arriva un re-render qualsiasi (es. lo
