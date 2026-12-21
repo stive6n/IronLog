@@ -561,7 +561,7 @@ function computeCoachInsights(state, diet, weekTargets, topics, todayKey) {
             }
             const gap = Math.floor((now - lastM.t) / DAY);
             if (gap >= 14) {
-                out.push({ id: "stale-" + lastM.id, type: "diet", tone: "warn", title: "Aggiorna il peso", text: "Non registri il peso da " + gap + " giorni. Aggiornarlo ti permette di leggere meglio l'andamento." });
+                out.push({ id: "stale-" + lastM.id, type: "diet", tone: "warn", action: "personalData", actionLabel: "Aggiorna peso", title: "Aggiorna il peso", text: "Non registri il peso da " + gap + " giorni. Aggiornarlo ti permette di leggere meglio l'andamento." });
             }
         }
     }
@@ -2082,6 +2082,24 @@ const CSS = `
   cursor: pointer;
 }
 .ironlog .week-toggle:active { background: var(--surface-2); }
+.ironlog .coach-icon-btn { position: relative; overflow: visible; }
+.ironlog .coach-icon-btn .coach-badge { top: -7px; right: -7px; }
+.ironlog .coach-action-btn {
+  margin-top: 10px;
+  background: var(--accent);
+  color: var(--accent-ink);
+  border: none;
+  border-radius: 100px;
+  padding: 7px 14px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  cursor: pointer;
+}
 .ironlog .coach-pill {
   display: flex;
   align-items: center;
@@ -3712,18 +3730,6 @@ function App() {
                 React.createElement(IcoPlus, { size: 16 }),
                 " Aggiungi giorno"))) : (React.createElement("div", { className: "limit-note" }, "Hai raggiunto il massimo di 7 giorni.")))));
     }
-    function renderCoachPill() {
-        const first = coachUnseen[0] || null;
-        const preview = first ? first.title + ": " + first.text : coachInsights.length > 0 ? "Nessuna novità · tocca per rivedere i consigli" : "Ancora pochi dati per darti consigli";
-        return (React.createElement("div", { className: "coach-pill", onClick: openCoach },
-            React.createElement("span", { className: "coach-pill-ico" },
-                React.createElement(IcoBell, { s: 20 }),
-                coachUnseen.length > 0 && React.createElement("span", { className: "coach-badge" }, coachUnseen.length > 9 ? "9+" : coachUnseen.length)),
-            React.createElement("div", { className: "row-main" },
-                React.createElement("div", { className: "row-title" }, "Coach"),
-                React.createElement("div", { className: "coach-pill-sub" }, preview)),
-            React.createElement(IcoRight, { size: 16 })));
-    }
     function renderCoach() {
         const st = coachData.stats || {};
         const tiles = [];
@@ -3751,7 +3757,9 @@ function App() {
                     React.createElement("div", { className: "coach-card-head" },
                         React.createElement("span", { className: "row-title" }, i.title),
                         coachNewIds.indexOf(i.id) !== -1 && React.createElement("span", { className: "coach-new-tag" }, "Nuovo")),
-                    React.createElement("div", { className: "row-sub" }, i.text)))))));
+                    React.createElement("div", { className: "row-sub" }, i.text),
+                    i.action === "personalData" && React.createElement("button", { className: "coach-action-btn", onClick: openPersonalData },
+                        i.actionLabel || "Apri", " ", React.createElement(IcoRight, { s: 14 }))))))));
     }
     function renderHome() {
         const schedule = getTodayScheduleInfo();
@@ -3767,6 +3775,9 @@ function App() {
                             syncStatus === "saving" ? "Sincronizzando..." : "Salvato")),
                     React.createElement("div", { className: "eyebrow", style: { marginTop: 4 } }, formatLongDateToday())),
                 React.createElement("div", { style: { display: "flex", gap: 8 } },
+                    coachEnabled && React.createElement("button", { className: "icon-btn coach-icon-btn", "aria-label": coachUnseen.length > 0 ? "Coach, " + coachUnseen.length + " consigli nuovi" : "Coach", onClick: openCoach },
+                        React.createElement(IcoBell, { s: 18 }),
+                        coachUnseen.length > 0 && React.createElement("span", { className: "coach-badge" }, coachUnseen.length > 9 ? "9+" : coachUnseen.length)),
                     React.createElement("button", { className: "icon-btn", "aria-label": "Impostazioni", onClick: openPersonalizzazione },
                         React.createElement(IcoGear, { size: 18 })),
                     React.createElement("button", { className: "icon-btn", "aria-label": "Dati personali", onClick: openPersonalData },
@@ -3774,7 +3785,6 @@ function App() {
                     React.createElement("button", { className: "icon-btn", "aria-label": "Guida", onClick: openHelp },
                         React.createElement(IcoHelp, { size: 18 })))),
             React.createElement("div", { className: "content" },
-                coachEnabled && renderCoachPill(),
                 schedule.kind === "completed" && (React.createElement("div", { className: "hero-card completed-card", onClick: goTraining }, 
                     React.createElement("div", { className: "hero-eyebrow" },
                         React.createElement(IcoFlame, { size: 14 }),
@@ -4568,7 +4578,7 @@ function App() {
             { title: "Crea scheda automatica", text: "Genera in automatico una scheda di allenamento (split) in base al numero di giorni a settimana che vuoi allenare: puoi sostituire la scheda attuale o aggiungerla a quella esistente." },
             { title: "Alimentazione", text: "Imposta il tuo target calorico e i macronutrienti (in automatico dai tuoi dati, manualmente giorno per giorno o a rotazione con un ciclo di giorni che si ripete), vedi l'andamento di peso e BF% nel tempo, e da qui raggiungi anche la pagina Integrazione per gli integratori da assumere nei giorni di allenamento." },
             { title: "Gestione dati", text: "Da qui installi IronLog sulla schermata Home del telefono, scarichi o importi un backup dei tuoi dati (consigliato farlo ogni tanto, i dati sono salvati solo su questo dispositivo) e gestisci giorni ed esercizi della tua scheda: aggiungi, rinomina, elimina, riordina e assegna un giorno della settimana." },
-            { title: "Coach", text: "Se attivo, in home compare una card con la campanella: il numero indica i consigli nuovi. Toccala per aprire la pagina con le tue metriche (costanza, record, progressione, peso) e i consigli calcolati dai tuoi dati. Da Impostazioni puoi attivarlo, disattivarlo o sceglierne gli argomenti." },
+            { title: "Coach", text: "Se attivo, in alto nella home compare la campanella: il numero indica i consigli nuovi. Toccala per aprire la pagina con le tue metriche (costanza, record, progressione, peso) e i consigli calcolati dai tuoi dati. Da Impostazioni puoi attivarlo, disattivarlo o sceglierne gli argomenti." },
             { title: "Impostazioni", text: "Personalizza il colore d'accento dell'app e le frasi di benvenuto mostrate quando apri l'app (o disattivale)." },
             { title: "Dati personali", text: "Inserisci il tuo nome e registra le tue misurazioni (peso, BF%, circonferenze) per tenere traccia dei tuoi progressi nel tempo, con un grafico dell'andamento." },
         ];
